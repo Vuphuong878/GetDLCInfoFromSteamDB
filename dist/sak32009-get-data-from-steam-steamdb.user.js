@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Get Data from Steam / SteamDB
 // @namespace    sak32009-gaxvyvrguokgtog
-// @version      4.5.9
+// @version      4.6.0
 // @author       Sak32009 (https://sak32009.github.io/)
 // @description  Get Data from Steam / SteamDB (ex Get DLC Info from SteamDB) is a userscript that extracts all data needed to generate DLCs formats, depot.sha1 and appmanifest.acf for Steam games.
 // @license      MIT
@@ -411,10 +411,8 @@ disableuserinterface = false
   };
   const name = "sak32009-gaxvyvrguokgtog";
   const productName = "Get Data from Steam / SteamDB";
-  const version = "4.5.9";
+  const version = "4.6.0";
   const bootstrap2 = "";
-  const unsafeWindowC = client.unsafeWindow;
-  const unsafeJQuery = (typeof unsafeWindowC.jQuery === "undefined" ? unsafeWindowC.wrappedJSObject : unsafeWindowC).jQuery;
   class Sak32009 {
     constructor() {
       __publicField(this, "extractedData", {
@@ -434,17 +432,32 @@ disableuserinterface = false
     check() {
       this.run();
       let { href } = window.location;
-      $__default.default("a[href]").on("click", () => {
-        const { href: newhref } = window.location;
-        if (href !== newhref) {
-          href = newhref;
-          this.run(true);
+      const handleNavigation = () => {
+        const { href: newHref } = window.location;
+        if (href !== newHref) {
+          href = newHref;
+          void this.run(true);
         }
+      };
+      window.addEventListener("popstate", handleNavigation);
+      const observer = new MutationObserver(() => {
+        handleNavigation();
       });
+      observer.observe(document.body, { childList: true, subtree: true });
     }
-    run(clear = false) {
+    async run(clear = false) {
       if (clear) {
         $__default.default(".sak32009").remove();
+        this.is = void 0;
+        this.extractedData = {
+          appId: "",
+          name: "",
+          countAllDlcs: 0,
+          dlcs: {},
+          countDlcs: 0,
+          dlcsUnknowns: {},
+          countDlcsUnknowns: 0
+        };
       }
       const { href } = window.location;
       const queryString = new URL(href).searchParams;
@@ -455,7 +468,7 @@ disableuserinterface = false
         const branch = queryString.get("branch");
         if (branch === "public") {
           this.is = "steamdbacf";
-          this.getDataFromSteamDBForACF();
+          await this.getDataFromSteamDBForACF();
         }
       } else if (/https:\/\/steamdb\.info\/depot\/\d+\//u.test(href)) {
         const showHashes = queryString.has("show_hashes");
@@ -469,8 +482,8 @@ disableuserinterface = false
       }
     }
     getDataFromSteamDBApp() {
-      this.extractedData.appId = $__default.default("div[data-appid]").attr("data-appid");
-      this.extractedData.name = $__default.default('h1[itemprop="name"]').text().trim();
+      this.extractedData.appId = $__default.default("div.scope-app[data-appid], div[data-appid]").first().attr("data-appid");
+      this.extractedData.name = $__default.default('h1[itemprop="name"]').first().text().trim();
       $__default.default("#dlc.tab-pane tr.app[data-appid]").each((_index, element) => {
         const dom = $__default.default(element);
         const appId = dom.attr("data-appid");
@@ -490,12 +503,14 @@ disableuserinterface = false
       }
     }
     getDataFromSteamPowered() {
-      this.extractedData.appId = $__default.default("div[data-appid]").attr("data-appid");
+      this.extractedData.appId = $__default.default("div[data-appid]").first().attr("data-appid");
       this.extractedData.name = $__default.default("div#appHubAppName").text().trim();
       $__default.default("a.game_area_dlc_row").each((_index, element) => {
         const dom = $__default.default(element);
         const appId = dom.attr("data-ds-appid");
-        const appName = dom.find(".game_area_dlc_name").text().trim();
+        const $dlcName = dom.find(".game_area_dlc_name").clone();
+        $dlcName.find(".dlc_highlight_reason_container").remove();
+        const appName = $dlcName.text().trim();
         this.extractedData.dlcs[appId] = appName;
         this.extractedData.countDlcs += 1;
         this.extractedData.countAllDlcs += 1;
@@ -505,49 +520,93 @@ disableuserinterface = false
       }
     }
     getDataFromSteamDBDepot() {
-      const depotId = $__default.default("div[data-depotid]").attr("data-depotid");
-      const depotHashes = unsafeJQuery("#files.tab-pane .table.file-tree").DataTable().data().toArray();
-      let out = "";
-      for (const x of depotHashes) {
-        const info = x;
-        const fileName = info[0];
-        const sha1 = info[1];
-        if (sha1 !== "NULL") {
-          out += `${sha1} *${fileName}
-`;
+      const depotId = $__default.default("div.scope-depot[data-depotid], div[data-depotid]").first().attr("data-depotid");
+      const $table = $__default.default("#files.tab-pane table.depot-files, #files.tab-pane .table.file-tree").first();
+      if ($table.length === 0) {
+        return;
+      }
+      const tableId = $table.attr("id");
+      if (typeof tableId === "string") {
+        const lengthSelect = document.querySelector(`#files select.dt-input[aria-controls="${tableId}"]`);
+        if (lengthSelect instanceof HTMLSelectElement && lengthSelect.value !== "-1") {
+          lengthSelect.value = "-1";
+          lengthSelect.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }
+      let nameCol = 0;
+      let hashCol = -1;
+      $table.find("thead th").each((index, th) => {
+        const headerText = $__default.default(th).text().trim();
+        if (/^name$/iu.test(headerText)) {
+          nameCol = index;
+        } else if (/sha-?1|hash/iu.test(headerText)) {
+          hashCol = index;
+        }
+      });
+      if (hashCol === -1) {
+        return;
+      }
+      let out = "";
+      $table.find("tbody tr").each((_index, row) => {
+        const $tds = $__default.default(row).find("td");
+        const fileName = $tds.eq(nameCol).text().trim();
+        const sha1 = $tds.eq(hashCol).text().trim();
+        if (sha1.length > 0 && sha1 !== "NULL" && sha1 !== "-") {
+          out += `${sha1} *${fileName}\n`;
+        }
+      });
       if (out.length > 0) {
         this.setModal();
         this.showOutputOnTextarea(`${depotId}.sha1`, out);
       }
     }
-    getDataFromSteamDBForACF() {
-      const appId = Number($__default.default("div[data-appid]").attr("data-appid"));
-      const appName = $__default.default('h1[itemprop="name"]').text().trim();
-      const appInstallDirectory = $__default.default('#config.tab-pane > table td:first-child:contains("installdir")').closest("tr").find("td:last-child").text().trim();
-      const appBuildId = Number(
-        $__default.default('#depots.tab-pane > ul.app-json i:contains("buildid")').closest("li").find("b").text().trim()
+    async getInstallDirFromConfig(appId) {
+      const findInstallDir = ($root) => $root.find("#config table tr").filter((_index, row) => $__default.default(row).find("td:first-child").text().trim() === "installdir").first().find("td:nth-child(2)").text().trim();
+      const fromDom = findInstallDir($__default.default(document));
+      if (fromDom.length > 0) {
+        return fromDom;
+      }
+      try {
+        const response = await fetch(`/app/${appId}/config/`, { credentials: "same-origin" });
+        if (!response.ok) {
+          return "";
+        }
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        return findInstallDir($__default.default(doc));
+      } catch {
+        return "";
+      }
+    }
+    async getDataFromSteamDBForACF() {
+      const appId = Number($__default.default("div.scope-app[data-appid], div[data-appid]").first().attr("data-appid"));
+      const appName = $__default.default('h1[itemprop="name"]').first().text().trim();
+      const appInstallDirectory = await this.getInstallDirFromConfig(appId);
+      let appBuildId = Number(
+        $__default.default("#depots.tab-pane table.web-assets tr").filter((_index, row) => $__default.default(row).find("td:first-child").text().trim() === "buildid").first().find("td:nth-child(2)").text().trim()
       );
-      console.log("appId", appId);
-      console.log("appName", appName);
-      console.log("appInstallDirectory", appInstallDirectory);
-      console.log("appBuildId", appBuildId);
+      if (Number.isNaN(appBuildId) || appBuildId === 0) {
+        appBuildId = Number(
+          $__default.default("#depots.tab-pane table tr").filter((_index, row) => $__default.default(row).find("td:first-child").text().trim() === "public").first().find("td:nth-child(3)").text().trim()
+        );
+      }
       const steamCMDData = {};
       steamCMDData[appId] = {
         common: { name: appName },
         config: { installdir: appInstallDirectory },
         depots: { branches: { public: { buildid: appBuildId } } }
       };
-      $__default.default("#depots.tab-pane > .table-responsive").first().find("tr").each((_index, element) => {
+      $__default.default("#depots.tab-pane tr.depot[data-depotid]").each((_index, element) => {
         const $this = $__default.default(element);
-        const depotId = Number($this.find("td:nth-child(1) a").text().trim());
-        const depotName = $this.find("td:nth-child(2)").text().trim();
-        const $depotSize = $this.find("td:nth-child(3)").attr("data-sort");
+        const depotId = Number($this.attr("data-depotid") ?? $this.find("td:nth-child(1) a").text().trim());
+        const $config = $this.find("td.depot-config, td:nth-child(2)").first();
+        const depotName = $config.find("span.i.muted").last().text().trim() || $config.text().trim();
+        const $depotSize = $this.find("td.depot-size-disk, td:nth-child(4)").first().attr("data-sort");
         const depotSize = typeof $depotSize !== "undefined" ? Number($depotSize) : 0;
-        const depotOs = $this.find("td:nth-child(4)").attr("data-sort");
-        const depotManifestId = $this.find("td:nth-child(5) a").text().trim();
-        const depotExtraInfo = $this.find("td:nth-child(6)").text();
+        const depotOsRaw = $config.find(".depot-os").text().trim().toLowerCase();
+        const depotOs = depotOsRaw.length > 0 ? depotOsRaw : void 0;
+        const depotManifestId = $this.find("td:nth-child(3) a").text().trim();
+        const depotExtraInfo = $config.text();
         steamCMDData[appId].depots[depotId] = {
           name: depotName,
           maxsize: depotSize
@@ -574,15 +633,6 @@ disableuserinterface = false
             steamCMDData[appId].depots[depotId].depotfromapp = Number(depotFromApp[1]);
           }
         }
-        console.log("-------------------------- depotId", depotId);
-        console.log("depotName", depotName);
-        console.log("$depotSize", $depotSize);
-        console.log("depotSize", depotSize);
-        console.log("depotOs", depotOs);
-        console.log("depotManifestId", depotManifestId);
-        console.log("depotExtraInfo", depotExtraInfo);
-        console.log("depotIsDlc", depotIsDlc);
-        console.log("depotIsSharedInstall", depotIsSharedInstall);
       });
       this.setModal();
       this.showOutputOnTextarea(`appmanifest_${appId}.acf`, acfGenerator(appId, steamCMDData));
