@@ -26,7 +26,7 @@ class Sak32009 {
     withDlcsUnknowns: false,
   };
 
-  private is: 'steamdbapp' | 'steamdbdepot' | 'steamdbacf' | 'steampowered' | undefined;
+  private is: 'steamdbapp' | 'steamdbbundle' | 'steamdbdepot' | 'steamdbacf' | 'steampowered' | 'steampoweredbundle' | undefined;
 
   public check() {
     this.run();
@@ -67,6 +67,9 @@ class Sak32009 {
     if (/https:\/\/steamdb\.info\/app\/\d+\/dlc\//u.test(href)) {
       this.is = 'steamdbapp';
       this.getDataFromSteamDBApp();
+    } else if (/https:\/\/steamdb\.info\/bundle\/\d+\//u.test(href)) {
+      this.is = 'steamdbbundle';
+      this.getDataFromSteamDBBundle();
     } else if (/https:\/\/steamdb\.info\/app\/\d+\/depots\//u.test(href)) {
       const branch = queryString.get('branch');
       if (branch === 'public') {
@@ -82,6 +85,9 @@ class Sak32009 {
     } else if (/https:\/\/store\.steampowered\.com\/app\/\d+\/\w+/u.test(href)) {
       this.is = 'steampowered';
       this.getDataFromSteamPowered();
+    } else if (/https:\/\/store\.steampowered\.com\/bundle\/\d+/u.test(href)) {
+      this.is = 'steampoweredbundle';
+      this.getDataFromSteamPoweredBundle();
     }
   }
 
@@ -103,6 +109,60 @@ class Sak32009 {
         this.extractedData.countDlcs += 1;
       }
 
+      this.extractedData.countAllDlcs += 1;
+    });
+
+    if (this.extractedData.countAllDlcs > 0) {
+      this.setModal();
+    }
+  }
+
+  private getDataFromSteamDBBundle() {
+    this.extractedData.appId = $('div.scope-bundle[data-bundleid], div[data-bundleid]')
+      .first()
+      .attr('data-bundleid') as string;
+    this.extractedData.name = $('.pagehead h1 [itemprop="name"], h1[itemprop="name"]').first().text().trim();
+
+    $('#apps tr.app[data-appid]').each((_index, element) => {
+      const dom = $(element);
+      const appType = dom.find('td:nth-of-type(2)').text().trim();
+      if (appType === 'Game') {
+        return;
+      }
+
+      const appId = dom.attr('data-appid') as string;
+      const $appName = dom.find('td:nth-of-type(3)');
+      const appName = $appName.text().trim();
+
+      if ($appName.hasClass('muted')) {
+        this.extractedData.dlcsUnknowns[appId] = appName;
+        this.extractedData.countDlcsUnknowns += 1;
+      } else {
+        this.extractedData.dlcs[appId] = appName;
+        this.extractedData.countDlcs += 1;
+      }
+
+      this.extractedData.countAllDlcs += 1;
+    });
+
+    if (this.extractedData.countAllDlcs > 0) {
+      this.setModal();
+    }
+  }
+
+  private getDataFromSteamPoweredBundle() {
+    this.extractedData.appId = $('div.game_area_purchase_game.bundle[data-ds-bundleid], div[data-ds-bundleid]')
+      .first()
+      .attr('data-ds-bundleid') as string;
+    this.extractedData.name = $('.page_title_area h2.pageheader').first().text().trim();
+
+    $('.bundle_package_item .tab_item[data-ds-appid]').each((_index, element) => {
+      const dom = $(element);
+      const appId = dom.attr('data-ds-appid') as string;
+      const appName = dom.find('.tab_item_name').text().trim();
+
+      this.extractedData.dlcs[appId] = appName;
+      this.extractedData.countDlcs += 1;
       this.extractedData.countAllDlcs += 1;
     });
 
@@ -310,10 +370,10 @@ class Sak32009 {
   }
 
   private setModalContainer() {
-    const isSteamDBApp = this.is === 'steamdbapp';
+    const isSteamDBApp = this.is === 'steamdbapp' || this.is === 'steamdbbundle';
     const isSteamDBDepot = this.is === 'steamdbdepot';
     const isSteamDBACF = this.is === 'steamdbacf';
-    const isSteamPowered = this.is === 'steampowered';
+    const isSteamPowered = this.is === 'steampowered' || this.is === 'steampoweredbundle';
 
     let options = '';
     $.each(skFormats, (index, value) => {

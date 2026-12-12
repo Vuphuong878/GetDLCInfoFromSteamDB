@@ -13,8 +13,10 @@
 // @downloadURL  https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/sak32009-get-data-from-steam-steamdb.meta.js
 // @updateURL    https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/sak32009-get-data-from-steam-steamdb.user.js
 // @match        *://steamdb.info/app/*
+// @match        *://steamdb.info/bundle/*
 // @match        *://steamdb.info/depot/*
 // @match        *://store.steampowered.com/app/*
+// @match        *://store.steampowered.com/bundle/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.1/jquery.min.js
 // @require      https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.2.2/js/bootstrap.bundle.min.js
 // @require      https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js

@@ -13,8 +13,10 @@
 // @downloadURL  https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/sak32009-get-data-from-steam-steamdb.meta.js
 // @updateURL    https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/sak32009-get-data-from-steam-steamdb.user.js
 // @match        *://steamdb.info/app/*
+// @match        *://steamdb.info/bundle/*
 // @match        *://steamdb.info/depot/*
 // @match        *://store.steampowered.com/app/*
+// @match        *://store.steampowered.com/bundle/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.1/jquery.min.js
 // @require      https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.2.2/js/bootstrap.bundle.min.js
 // @require      https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js
@@ -464,6 +466,9 @@ disableuserinterface = false
       if (/https:\/\/steamdb\.info\/app\/\d+\/dlc\//u.test(href)) {
         this.is = "steamdbapp";
         this.getDataFromSteamDBApp();
+      } else if (/https:\/\/steamdb\.info\/bundle\/\d+\//u.test(href)) {
+        this.is = "steamdbbundle";
+        this.getDataFromSteamDBBundle();
       } else if (/https:\/\/steamdb\.info\/app\/\d+\/depots\//u.test(href)) {
         const branch = queryString.get("branch");
         if (branch === "public") {
@@ -479,6 +484,9 @@ disableuserinterface = false
       } else if (/https:\/\/store\.steampowered\.com\/app\/\d+\/\w+/u.test(href)) {
         this.is = "steampowered";
         this.getDataFromSteamPowered();
+      } else if (/https:\/\/store\.steampowered\.com\/bundle\/\d+/u.test(href)) {
+        this.is = "steampoweredbundle";
+        this.getDataFromSteamPoweredBundle();
       }
     }
     getDataFromSteamDBApp() {
@@ -496,6 +504,46 @@ disableuserinterface = false
           this.extractedData.dlcs[appId] = appName;
           this.extractedData.countDlcs += 1;
         }
+        this.extractedData.countAllDlcs += 1;
+      });
+      if (this.extractedData.countAllDlcs > 0) {
+        this.setModal();
+      }
+    }
+    getDataFromSteamDBBundle() {
+      this.extractedData.appId = $__default.default("div.scope-bundle[data-bundleid], div[data-bundleid]").first().attr("data-bundleid");
+      this.extractedData.name = $__default.default('.pagehead h1 [itemprop="name"], h1[itemprop="name"]').first().text().trim();
+      $__default.default("#apps tr.app[data-appid]").each((_index, element) => {
+        const dom = $__default.default(element);
+        const appType = dom.find("td:nth-of-type(2)").text().trim();
+        if (appType === "Game") {
+          return;
+        }
+        const appId = dom.attr("data-appid");
+        const $appName = dom.find("td:nth-of-type(3)");
+        const appName = $appName.text().trim();
+        if ($appName.hasClass("muted")) {
+          this.extractedData.dlcsUnknowns[appId] = appName;
+          this.extractedData.countDlcsUnknowns += 1;
+        } else {
+          this.extractedData.dlcs[appId] = appName;
+          this.extractedData.countDlcs += 1;
+        }
+        this.extractedData.countAllDlcs += 1;
+      });
+      if (this.extractedData.countAllDlcs > 0) {
+        this.setModal();
+      }
+    }
+    getDataFromSteamPoweredBundle() {
+      this.extractedData.appId = $__default.default("div.game_area_purchase_game.bundle[data-ds-bundleid], div[data-ds-bundleid]").first().attr("data-ds-bundleid");
+      this.extractedData.name = $__default.default(".page_title_area h2.pageheader").first().text().trim();
+      $__default.default(".bundle_package_item .tab_item[data-ds-appid]").each((_index, element) => {
+        const dom = $__default.default(element);
+        const appId = dom.attr("data-ds-appid");
+        const appName = dom.find(".tab_item_name").text().trim();
+        this.extractedData.dlcs[appId] = appName;
+        this.extractedData.countDlcs += 1;
         this.extractedData.countAllDlcs += 1;
       });
       if (this.extractedData.countAllDlcs > 0) {
@@ -659,10 +707,10 @@ disableuserinterface = false
       $__default.default(rendered).appendTo("body");
     }
     setModalContainer() {
-      const isSteamDBApp = this.is === "steamdbapp";
+      const isSteamDBApp = this.is === "steamdbapp" || this.is === "steamdbbundle";
       const isSteamDBDepot = this.is === "steamdbdepot";
       const isSteamDBACF = this.is === "steamdbacf";
-      const isSteamPowered = this.is === "steampowered";
+      const isSteamPowered = this.is === "steampowered" || this.is === "steampoweredbundle";
       let options = "";
       $__default.default.each(skFormats, (index, value) => {
         options += `<option value='${index}'>${value.name}</option>

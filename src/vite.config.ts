@@ -28,7 +28,13 @@ export default defineConfig(() => {
           icon: 'https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/src/images/icon.png',
           updateURL: `https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/${usFileName}`,
           downloadURL: `https://raw.githack.com/Sak32009/GetDLCInfoFromSteamDB/master/dist/${usFileMetaName}`,
-          match: ['*://steamdb.info/app/*', '*://steamdb.info/depot/*', '*://store.steampowered.com/app/*'],
+          match: [
+            '*://steamdb.info/app/*',
+            '*://steamdb.info/bundle/*',
+            '*://steamdb.info/depot/*',
+            '*://store.steampowered.com/app/*',
+            '*://store.steampowered.com/bundle/*',
+          ],
           grant: ['unsafeWindow'],
         },
         build: {
