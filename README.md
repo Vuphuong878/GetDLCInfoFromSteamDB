@@ -7,8 +7,7 @@
 #### Donate
 
 > **Protect development and free things -- because their survival is in our hands.**
->
-> **You can donate by clicking on [paypal.me](https://www.paypal.me/sak32009a).**
+
 
 ## Installation
 
